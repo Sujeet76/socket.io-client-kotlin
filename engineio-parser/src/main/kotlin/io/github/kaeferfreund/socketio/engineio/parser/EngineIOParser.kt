@@ -262,7 +262,30 @@ internal object Base64Codec {
             table['_'.code] = 63
         }
 
-    fun encode(bytes: ByteArray): String = java.util.Base64.getEncoder().encodeToString(bytes)
+    /** Standard, padded Base64 (`java.util.Base64` needs Android API 26). */
+    fun encode(bytes: ByteArray): String {
+        val out = StringBuilder((bytes.size + 2) / 3 * 4)
+        var i = 0
+        while (i + 2 < bytes.size) {
+            val group = (bytes[i].toInt() and 0xFF shl 16) or (bytes[i + 1].toInt() and 0xFF shl 8) or (bytes[i + 2].toInt() and 0xFF)
+            out.append(ALPHABET[group ushr 18]).append(ALPHABET[group ushr 12 and 0x3F])
+            out.append(ALPHABET[group ushr 6 and 0x3F]).append(ALPHABET[group and 0x3F])
+            i += 3
+        }
+        when (bytes.size - i) {
+            1 -> {
+                val group = bytes[i].toInt() and 0xFF shl 16
+                out.append(ALPHABET[group ushr 18]).append(ALPHABET[group ushr 12 and 0x3F]).append("==")
+            }
+
+            2 -> {
+                val group = (bytes[i].toInt() and 0xFF shl 16) or (bytes[i + 1].toInt() and 0xFF shl 8)
+                out.append(ALPHABET[group ushr 18]).append(ALPHABET[group ushr 12 and 0x3F])
+                out.append(ALPHABET[group ushr 6 and 0x3F]).append('=')
+            }
+        }
+        return out.toString()
+    }
 
     /**
      * Decodes like `Buffer.from(text, "base64")`: characters outside both

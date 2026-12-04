@@ -24,7 +24,7 @@ client: the server must speak Socket.IO 4.x (Engine.IO protocol 4).
 | --- | --- |
 | Kotlin | 2.2 (2.3.20 for `socketio-serialization`) |
 | JVM | Java 17 |
-| Android | `minSdk` 26 (Android 8.0) |
+| Android | `minSdk` 24 (Android 7.0) |
 | Socket.IO server | 4.x |
 | Engine.IO protocol | 4 |
 

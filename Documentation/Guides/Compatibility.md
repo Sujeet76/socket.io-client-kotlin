@@ -174,7 +174,7 @@ bound. A well-behaved server never notices these differences.
 
 | Component | Requirement |
 | --- | --- |
-| Android | `minSdk` 26 (Android 8.0), compiled against API 37 |
+| Android | `minSdk` 24 (Android 7.0), compiled against API 37 |
 | JVM | Java 17 or newer |
 | Kotlin | Built with Kotlin 2.4 for language and API version 2.2: apps on Kotlin 2.2 or newer (the version AGP 9 bundles) can use it. `socketio-serialization` needs what kotlinx.serialization 1.11 needs (Kotlin 2.3.20) |
 | Coroutines | `kotlinx-coroutines` 1.11 |

@@ -10,7 +10,7 @@ import java.time.Instant
  * domain, host-only, path, Secure, prefixes, identity, order, limits and expiry.
  */
 class EngineCookieScopeTest {
-    private val now = Instant.parse("2026-01-01T00:00:00Z")
+    private val now = Instant.parse("2026-01-01T00:00:00Z").toEpochMilli()
 
     private fun jar(
         setBy: String,
@@ -170,8 +170,11 @@ class EngineCookieScopeTest {
     // Expires and Max-Age included. The Node jar splits on "; " and knows one spelling only.
     @Test
     fun attributesSplitOnSemicolonsAndTheirNamesIgnoreCase() {
-        assertEquals(EngineCookie("a", "1", now.plusSeconds(10)), EngineCookie.parse("a=1;max-age=10", now))
-        assertEquals(EngineCookie("b", "2", Instant.parse("2027-01-01T00:00:00Z")), EngineCookie.parse("b = 2 ;EXPIRES=Fri, 01 Jan 2027 00:00:00 GMT", now))
+        assertEquals(EngineCookie("a", "1", now + 10 * 1_000L), EngineCookie.parse("a=1;max-age=10", now))
+        assertEquals(
+            EngineCookie("b", "2", Instant.parse("2027-01-01T00:00:00Z").toEpochMilli()),
+            EngineCookie.parse("b = 2 ;EXPIRES=Fri, 01 Jan 2027 00:00:00 GMT", now),
+        )
         assertEquals(EngineCookie("c", "3"), EngineCookie.parse("c=3;HttpOnly", now))
         val jar = jar("https://h.example/a/", "tight=1;PATH=/x;SECURE;DOMAIN=h.example", "gone=1;MAX-AGE=0")
         assertEquals("tight=1", jar.cookieHeader("https://sub.h.example/x/"))
@@ -244,7 +247,7 @@ class EngineCookieScopeTest {
         var clock = now
         val jar = EngineCookieJar { clock }
         jar.parseCookies(listOf("sid=real; Secure; Path=/; Max-Age=10"), "https://node1.example.test/")
-        clock = now.plusSeconds(11)
+        clock = now + 11 * 1_000L
         jar.parseCookies(listOf("sid=plain; Path=/"), "http://node1.example.test/")
         assertEquals("sid=plain", jar.cookieHeader("http://node1.example.test/"))
     }
@@ -337,7 +340,7 @@ class EngineCookieScopeTest {
         val jar = EngineCookieJar { clock }
         jar.parseCookies(listOf("short=1; Max-Age=10", "long=2; Max-Age=1000"), "http://h.example/")
         assertEquals("short=1; long=2", jar.cookieHeader("http://h.example/"))
-        clock = now.plusSeconds(11)
+        clock = now + 11 * 1_000L
         assertEquals("long=2", jar.cookieHeader("http://h.example/"))
     }
 

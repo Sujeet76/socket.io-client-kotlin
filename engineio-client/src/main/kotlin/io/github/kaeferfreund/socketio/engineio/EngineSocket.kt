@@ -64,7 +64,7 @@ public class EngineSocket(
     private val query: Map<String, String>
     private val clients: EngineClients? by lazy { options.clients ?: EngineClients.discover() }
     private val cookieJar: EngineCookieJar? by lazy {
-        if (options.withCredentials) EngineCookieJar(java.time.Instant::now, clients?.publicSuffixes) else null
+        if (options.withCredentials) EngineCookieJar(System::currentTimeMillis, clients?.publicSuffixes) else null
     }
     private val logger = options.logger
 

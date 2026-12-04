@@ -1,5 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The instrumented tests reach the host's Node fixture over plain HTTP at 10.0.2.2. -->
+<!-- The instrumented tests reach the host's Node fixture over plain HTTP at 10.0.2.2, a local
+     network address: from Android 17 (API 37) that needs ACCESS_LOCAL_NETWORK, or every
+     connection attempt times out. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
     <application android:usesCleartextTraffic="true" />
 </manifest>

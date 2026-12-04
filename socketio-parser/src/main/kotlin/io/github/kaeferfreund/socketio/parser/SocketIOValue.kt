@@ -1,9 +1,6 @@
 package io.github.kaeferfreund.socketio.parser
 
 import java.nio.ByteBuffer
-import java.time.Instant
-import java.time.ZoneOffset
-import java.time.format.DateTimeFormatter
 import java.util.Date
 import java.util.IdentityHashMap
 
@@ -402,8 +399,6 @@ private fun toKotlinValue(root: SocketIOValue): Any? {
 
 /** Iterative Any? → SocketIOValue conversion with cycle detection. */
 internal object ValueConverter {
-    private val ISO_INSTANT: DateTimeFormatter = DateTimeFormatter.ofPattern("uuuu-MM-dd'T'HH:mm:ss.SSS'Z'").withZone(ZoneOffset.UTC)
-
     private class Frame(
         val source: Any,
         val iterator: Iterator<Any?>,
@@ -522,16 +517,17 @@ internal object ValueConverter {
                 SocketIOValue.Binary.wrap(copy)
             }
 
-            is Date -> SocketIOValue.Text(ISO_INSTANT.format(value.toInstant()))
-
-            is Instant -> SocketIOValue.Text(ISO_INSTANT.format(value))
+            is Date -> SocketIOValue.Text(IsoInstant.format(value.time))
 
             is Map<*, *>, is Iterable<*>, is kotlin.Array<*>, is Sequence<*>,
             is IntArray, is LongArray, is ShortArray, is DoubleArray, is FloatArray, is BooleanArray, is CharArray,
             -> null
 
-            else ->
+            else -> {
+                val instant = JavaTimeInstant.formatOrNull(value)
                 when {
+                    instant != null -> SocketIOValue.Text(instant)
+
                     OrgJson.isNull(value) -> SocketIOValue.Null
 
                     OrgJson.isObject(value) || OrgJson.isArray(value) -> null
@@ -540,6 +536,7 @@ internal object ValueConverter {
                         "Cannot convert ${value::class.java.name} to a Socket.IO value; convert it to a Map, List or SocketIOValue first",
                     )
                 }
+            }
         }
 
     private fun iterate(container: Any): Iterator<Any?> =
@@ -556,6 +553,99 @@ internal object ValueConverter {
             is CharArray -> container.map { it.toString() }.iterator()
             else -> error("not a container: ${container::class.java.name}")
         }
+}
+
+/**
+ * `java.time.Instant`, recognised by class name: it exists from Android API 26 only, and a direct
+ * `is Instant` check fails with `NoClassDefFoundError` on older devices for every value it sees.
+ * Apps built with core library desugaring and a lower minSdk use `j$.time.Instant` instead, on
+ * every API level, so both are accepted. The value is read from its `toString()`: R8 shrinks the
+ * desugared `j$.time` to the members an app references, so a getter looked up by name could be
+ * gone, while a live class keeps its `toString()` override.
+ */
+internal object JavaTimeInstant {
+    private val CLASS_NAMES = setOf("java.time.Instant", "j$.time.Instant")
+
+    /** `Instant.toString()`: a year of four or more digits (signed past 9999 and below 0), seconds always, a fraction if any. */
+    private val ISO = Regex("([+-]?[0-9]{4,10})-([0-9]{2})-([0-9]{2})T([0-9]{2}):([0-9]{2}):([0-9]{2})(?:\\.([0-9]{1,9}))?Z")
+
+    /** The `toISOString()` text of [value] if it is an `Instant`, else `null`. */
+    fun formatOrNull(value: Any): String? {
+        // `Instant` is final, so its exact class name identifies it.
+        if (value.javaClass.name !in CLASS_NAMES) return null
+        val text = value.toString()
+        val g = requireNotNull(ISO.matchEntire(text)) { "Cannot read the Instant $text" }.groupValues
+        val days = IsoInstant.daysFromCivil(g[1].toLong(), g[2].toInt(), g[3].toInt())
+        val epochSecond = days * SECONDS_PER_DAY + g[4].toLong() * SECONDS_PER_HOUR + g[5].toLong() * SECONDS_PER_MINUTE + g[6].toLong()
+        return IsoInstant.format(epochSecond, g[7].padEnd(MILLI_DIGITS, '0').take(MILLI_DIGITS).toInt())
+    }
+
+    private const val SECONDS_PER_DAY = 86_400L
+    private const val SECONDS_PER_HOUR = 3_600L
+    private const val SECONDS_PER_MINUTE = 60L
+    private const val MILLI_DIGITS = 3
+}
+
+/**
+ * `Date.prototype.toISOString()` of an epoch-millisecond time, as
+ * `DateTimeFormatter.ofPattern("uuuu-MM-dd'T'HH:mm:ss.SSS'Z'")` in UTC writes it:
+ * a sign only for negative years and for years past 9999. Without `java.time`, which needs
+ * Android API 26.
+ */
+internal object IsoInstant {
+    private const val MILLIS_PER_SECOND = 1_000L
+    private const val SECONDS_PER_DAY = 86_400L
+
+    fun format(epochMillis: Long): String =
+        format(Math.floorDiv(epochMillis, MILLIS_PER_SECOND), Math.floorMod(epochMillis, MILLIS_PER_SECOND).toInt())
+
+    /** [epochSecond] and [millisOfSecond] (0 to 999), which reach the whole `java.time.Instant` range. */
+    fun format(
+        epochSecond: Long,
+        millisOfSecond: Int,
+    ): String {
+        val days = Math.floorDiv(epochSecond, SECONDS_PER_DAY)
+        val secondOfDay = Math.floorMod(epochSecond, SECONDS_PER_DAY)
+        // Howard Hinnant's civil_from_days.
+        val z = days + 719_468
+        val era = Math.floorDiv(z, 146_097L)
+        val dayOfEra = z - era * 146_097
+        val yearOfEra = (dayOfEra - dayOfEra / 1_460 + dayOfEra / 36_524 - dayOfEra / 146_096) / 365
+        val dayOfYear = dayOfEra - (365 * yearOfEra + yearOfEra / 4 - yearOfEra / 100)
+        val mp = (5 * dayOfYear + 2) / 153
+        val day = dayOfYear - (153 * mp + 2) / 5 + 1
+        val month = if (mp < 10) mp + 3 else mp - 9
+        val year = yearOfEra + era * 400 + if (month <= 2) 1 else 0
+        val out = StringBuilder(24)
+        when {
+            year < 0 -> out.append('-').append(pad(-year, 4))
+            year > 9_999 -> out.append('+').append(year)
+            else -> out.append(pad(year, 4))
+        }
+        out.append('-').append(pad(month, 2)).append('-').append(pad(day, 2))
+        out.append('T').append(pad(secondOfDay / 3_600, 2)).append(':').append(pad(secondOfDay / 60 % 60, 2))
+        out.append(':').append(pad(secondOfDay % 60, 2)).append('.').append(pad(millisOfSecond.toLong(), 3)).append('Z')
+        return out.toString()
+    }
+
+    /** Days since 1970-01-01 of a proleptic Gregorian date: Howard Hinnant's days_from_civil. */
+    fun daysFromCivil(
+        year: Long,
+        month: Int,
+        day: Int,
+    ): Long {
+        val y = if (month <= 2) year - 1 else year
+        val era = Math.floorDiv(y, 400L)
+        val yearOfEra = y - era * 400
+        val dayOfYear = (153 * (if (month > 2) month - 3 else month + 9) + 2) / 5 + day - 1
+        val dayOfEra = yearOfEra * 365 + yearOfEra / 4 - yearOfEra / 100 + dayOfYear
+        return era * 146_097 + dayOfEra - 719_468
+    }
+
+    private fun pad(
+        value: Long,
+        width: Int,
+    ): String = value.toString().padStart(width, '0')
 }
 
 /**

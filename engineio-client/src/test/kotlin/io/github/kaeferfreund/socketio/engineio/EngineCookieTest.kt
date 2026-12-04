@@ -18,20 +18,20 @@ class EngineCookieTest {
     // Expires in either order (the Node jar lets the later attribute win).
     @Test
     fun parsesAComplexSetCookieHeader() {
-        val now = Instant.parse("2026-11-21T12:00:00Z")
+        val now = Instant.parse("2026-11-21T12:00:00Z").toEpochMilli()
         val cookie =
             EngineCookie.parse(
                 "foo=bar; Max-Age=1000; Domain=.example.com; Path=/; Expires=Tue, 01 Jul 2025 10:01:11 GMT; HttpOnly; Secure; SameSite=strict",
                 now,
             )
-        assertEquals(EngineCookie("foo", "bar", now.plusSeconds(1000)), cookie)
+        assertEquals(EngineCookie("foo", "bar", now + 1000 * 1_000L), cookie)
         assertEquals(
-            EngineCookie("foo", "bar", now.plusSeconds(1000)),
+            EngineCookie("foo", "bar", now + 1000 * 1_000L),
             EngineCookie.parse("foo=bar; Expires=Tue, 01 Jul 2025 10:01:11 GMT; Max-Age=1000", now),
         )
         // An invalid Max-Age is ignored, so Expires applies.
         assertEquals(
-            EngineCookie("foo", "bar", Instant.parse("2025-07-01T10:01:11Z")),
+            EngineCookie("foo", "bar", Instant.parse("2025-07-01T10:01:11Z").toEpochMilli()),
             EngineCookie.parse("foo=bar; Max-Age=soon; Expires=Tue, 01 Jul 2025 10:01:11 GMT", now),
         )
     }
@@ -50,12 +50,12 @@ class EngineCookieTest {
         assertNull(EngineCookie.parse("novalue"))
         assertNull(EngineCookie.parse("=value"))
         assertEquals("q", EngineCookie.parse("a=\"q\"")!!.value)
-        var now = Instant.parse("2026-01-01T00:00:00Z")
+        var now = Instant.parse("2026-01-01T00:00:00Z").toEpochMilli()
         val jar = EngineCookieJar { now }
         jar.parseCookies(listOf("1=1; Max-Age=86400", "2=2; Path=/", "3=3; Max-Age=0", "4=4; Expires=Thu, 01 Jan 1970 00:00:00 GMT"))
-        now = now.plusMillis(1)
+        now = now + 1
         assertEquals("1=1; 2=2", jar.cookieHeader())
-        now = now.plusSeconds(86400)
+        now = now + 86400 * 1_000L
         assertEquals("2=2", jar.cookieHeader())
     }
 

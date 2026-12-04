@@ -1,33 +1,25 @@
 package io.github.kaeferfreund.socketio.engineio
 
-import java.time.Instant
-import java.time.ZonedDateTime
-import java.time.format.DateTimeFormatter
-import java.time.format.DateTimeParseException
 import java.util.Locale
 
-/** One cookie as `engine.io-client` keeps it: name, value and optional expiry. */
+/**
+ * One cookie as `engine.io-client` keeps it: name, value and optional expiry, in milliseconds
+ * since the epoch (`java.time.Instant` would need Android API 26).
+ */
 public class EngineCookie(
     public val name: String,
     public val value: String,
-    public val expires: Instant? = null,
+    public val expiresAtMillis: Long? = null,
 ) {
-    override fun equals(other: Any?): Boolean = other is EngineCookie && other.name == name && other.value == value && other.expires == expires
+    override fun equals(other: Any?): Boolean =
+        other is EngineCookie && other.name == name && other.value == value && other.expiresAtMillis == expiresAtMillis
 
-    override fun hashCode(): Int = (name.hashCode() * 31 + value.hashCode()) * 31 + (expires?.hashCode() ?: 0)
+    override fun hashCode(): Int = (name.hashCode() * 31 + value.hashCode()) * 31 + (expiresAtMillis?.hashCode() ?: 0)
 
     /** Name and expiry; the value is redacted, since it is usually a credential. */
-    override fun toString(): String = "EngineCookie(name=$name, value=***, expires=$expires)"
+    override fun toString(): String = "EngineCookie(name=$name, value=***, expiresAtMillis=$expiresAtMillis)"
 
     public companion object {
-        private val EXPIRES_FORMATS =
-            listOf(
-                DateTimeFormatter.RFC_1123_DATE_TIME,
-                DateTimeFormatter.ofPattern("EEE, dd-MMM-yyyy HH:mm:ss zzz", Locale.US),
-                DateTimeFormatter.ofPattern("EEE, dd-MMM-yy HH:mm:ss zzz", Locale.US),
-                DateTimeFormatter.ofPattern("EEE MMM d HH:mm:ss yyyy", Locale.US),
-            )
-
         /**
          * `parse()` of `engine.io-client`'s Node cookie jar, with the attribute syntax of RFC 6265
          * 5.2: the cookie-pair and every attribute end at a `;` and are trimmed, and attribute names
@@ -39,7 +31,7 @@ public class EngineCookie(
          */
         public fun parse(
             setCookie: String,
-            now: Instant = Instant.now(),
+            nowMillis: Long = System.currentTimeMillis(),
         ): EngineCookie? {
             val parts = setCookie.split(';')
             val i = parts[0].indexOf('=')
@@ -48,8 +40,8 @@ public class EngineCookie(
             if (name.isEmpty()) return null
             var value = parts[0].substring(i + 1).trim()
             if (value.startsWith('"')) value = value.substring(1, maxOf(1, value.length - 1))
-            var expires: Instant? = null
-            var maxAgeExpiry: Instant? = null
+            var expires: Long? = null
+            var maxAgeExpiry: Long? = null
             var hasMaxAge = false
             for (j in 1 until parts.size) {
                 val eq = parts[j].indexOf('=')
@@ -62,37 +54,45 @@ public class EngineCookie(
                         attribute.toLongOrNull()?.let { maxAge ->
                             // The last valid Max-Age counts (RFC 6265 5.2.2, 5.3 step 3).
                             hasMaxAge = true
-                            maxAgeExpiry = plusSecondsOrNull(now, maxAge)
+                            maxAgeExpiry = plusSecondsOrNull(nowMillis, maxAge)
                         }
                 }
             }
             return EngineCookie(name, value, if (hasMaxAge) maxAgeExpiry else expires)
         }
 
-        /** `setUTCSeconds` beyond the date range gives an Invalid Date in JavaScript, which never expires. */
+        /**
+         * The expiry `seconds` after [nowMillis]. As with the `java.time.Instant` this replaced,
+         * an expiry outside its range (years -1e9 to 1e9) is `null`: in JavaScript `setUTCSeconds`
+         * beyond the date range gives an Invalid Date, which never expires. Inside that range but
+         * past what epoch milliseconds hold (about 292 million years) it is clamped, so a huge
+         * negative `Max-Age` still deletes the cookie.
+         */
         private fun plusSecondsOrNull(
-            now: Instant,
+            nowMillis: Long,
             seconds: Long,
-        ): Instant? =
-            try {
-                now.plusSeconds(seconds)
-            } catch (e: java.time.DateTimeException) {
-                null
-            } catch (e: ArithmeticException) {
-                null
-            }
-
-        private fun parseExpires(text: String): Instant? {
-            for (format in EXPIRES_FORMATS) {
+        ): Long? {
+            val epochSecond =
                 try {
-                    return ZonedDateTime.parse(text, format).toInstant()
-                } catch (e: DateTimeParseException) {
-                    // try the next format
+                    Math.addExact(Math.floorDiv(nowMillis, MILLIS_PER_SECOND), seconds)
+                } catch (e: ArithmeticException) {
+                    return null
                 }
+            if (epochSecond !in MIN_EPOCH_SECOND..MAX_EPOCH_SECOND) return null
+            return try {
+                Math.addExact(nowMillis, Math.multiplyExact(seconds, MILLIS_PER_SECOND))
+            } catch (e: ArithmeticException) {
+                if (seconds < 0) Long.MIN_VALUE else Long.MAX_VALUE
             }
-            // `new Date(invalid)` never compares as expired in JavaScript.
-            return null
         }
+
+        /** The range of `java.time.Instant`. */
+        private const val MIN_EPOCH_SECOND = -31_557_014_167_219_200L
+        private const val MAX_EPOCH_SECOND = 31_556_889_864_403_199L
+
+        private const val MILLIS_PER_SECOND = 1_000L
+
+        private fun parseExpires(text: String): Long? = CookieExpires.parse(text)
     }
 }
 
@@ -151,12 +151,13 @@ public fun interface EnginePublicSuffixes {
  * never held while calling out of the jar.
  */
 public class EngineCookieJar internal constructor(
-    private val clock: () -> Instant,
+    /** Milliseconds since the epoch. */
+    private val clock: () -> Long,
     private val publicSuffixes: EnginePublicSuffixes?,
 ) {
     /** A jar without a public suffix list, which refuses only single-label cookie domains. */
     @JvmOverloads
-    public constructor(clock: () -> Instant = Instant::now) : this(clock, null)
+    public constructor(clock: () -> Long = System::currentTimeMillis) : this(clock, null)
 
     /** A stored cookie and its scope; `null` scopes (the JavaScript API) match every request. */
     private class Entry(
@@ -212,7 +213,7 @@ public class EngineCookieJar internal constructor(
             val key = scope?.key(cookie.name) ?: cookie.name
             // A cookie that arrives expired (`Max-Age=0`, a past `Expires`) only deletes its
             // namesake, as in a browser; stored, it could make a full jar evict a live cookie.
-            if (cookie.expires?.isAfter(now) == false) {
+            if (cookie.expiresAtMillis?.let { it > now } == false) {
                 cookies.remove(key)
                 continue
             }
@@ -224,14 +225,14 @@ public class EngineCookieJar internal constructor(
     private fun shadowsSecureCookie(
         name: String,
         scope: CookieScope,
-        now: Instant,
+        now: Long,
     ): Boolean =
         cookies.values.any { entry ->
             val existing = entry.scope
             existing != null &&
                 existing.secure &&
                 entry.cookie.name == name &&
-                entry.cookie.expires?.isAfter(now) != false &&
+                entry.cookie.expiresAtMillis?.let { it > now } != false &&
                 scope.shadows(existing)
         }
 
@@ -257,7 +258,7 @@ public class EngineCookieJar internal constructor(
 
     private fun removeExpired() {
         val now = clock()
-        cookies.values.removeAll { entry -> entry.cookie.expires?.isBefore(now) == true }
+        cookies.values.removeAll { entry -> entry.cookie.expiresAtMillis?.let { it < now } == true }
     }
 
     private fun String.isPrintableAscii(): Boolean = all { it in ' '..'~' }

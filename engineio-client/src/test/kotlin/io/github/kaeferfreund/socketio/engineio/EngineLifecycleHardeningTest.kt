@@ -491,11 +491,11 @@ class EngineLifecycleHardeningTest {
 
     @Test
     fun anExpiredCookieMakesRoomBeforeALiveOneIsEvicted() {
-        var now = java.time.Instant.parse("2026-01-01T00:00:00Z")
+        var now = java.time.Instant.parse("2026-01-01T00:00:00Z").toEpochMilli()
         val jar = EngineCookieJar { now }
         jar.parseCookies(listOf("short=1; Max-Age=1"))
         jar.parseCookies(List(CookieLimits.MAX_COOKIES_PER_DOMAIN - 1) { "c$it=$it" })
-        now = now.plusSeconds(2)
+        now = now + 2 * 1_000L
         jar.parseCookies(listOf("late=1"))
         val names = jar.current.map { it.name }
         assertEquals(CookieLimits.MAX_COOKIES_PER_DOMAIN, names.size)
@@ -505,7 +505,7 @@ class EngineLifecycleHardeningTest {
 
     @Test
     fun anAlreadyExpiredCookieNeverEvictsALiveOne() {
-        val now = java.time.Instant.parse("2026-01-01T00:00:00Z")
+        val now = java.time.Instant.parse("2026-01-01T00:00:00Z").toEpochMilli()
         val jar = EngineCookieJar { now }
         jar.parseCookies(List(CookieLimits.MAX_COOKIES_PER_DOMAIN) { "c$it=$it" })
         jar.parseCookies(listOf("x=; Max-Age=-1", "y=; Max-Age=0", "z=; Expires=Thu, 01 Jan 1970 00:00:00 GMT"))

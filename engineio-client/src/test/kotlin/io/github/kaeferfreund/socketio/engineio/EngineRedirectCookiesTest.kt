@@ -124,15 +124,15 @@ class EngineRedirectCookiesTest {
     // engine's jar when the redirect arrives, and Max-Age counts from then.
     @Test
     fun aRedirectCookieExpiresCountedFromItsArrival() {
-        val start = Instant.parse("2026-01-01T00:00:00Z")
+        val start = Instant.parse("2026-01-01T00:00:00Z").toEpochMilli()
         var clock = start
         val jar = EngineCookieJar { clock }
         val cookies = RequestCookies("http://a.example/socket.io/", null, jar)
         assertEquals(listOf("lb=1"), cookies.followRedirect("http://a.example/socket.io/", listOf("lb=1; Max-Age=10; Path=/"), "http://a.example/next/"))
         assertEquals("lb=1", jar.cookieHeader("http://a.example/"))
-        clock = start.plusSeconds(9)
+        clock = start + 9 * 1_000L
         assertEquals("lb=1", jar.cookieHeader("http://a.example/"))
-        clock = start.plusSeconds(11)
+        clock = start + 11 * 1_000L
         assertNull(jar.cookieHeader("http://a.example/"))
     }
 

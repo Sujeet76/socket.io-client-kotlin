@@ -43,10 +43,10 @@ public final class io/github/kaeferfreund/socketio/engineio/EngineCloseReason {
 
 public final class io/github/kaeferfreund/socketio/engineio/EngineCookie {
 	public static final field Companion Lio/github/kaeferfreund/socketio/engineio/EngineCookie$Companion;
-	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/time/Instant;)V
-	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/time/Instant;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/Long;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/Long;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun equals (Ljava/lang/Object;)Z
-	public final fun getExpires ()Ljava/time/Instant;
+	public final fun getExpiresAtMillis ()Ljava/lang/Long;
 	public final fun getName ()Ljava/lang/String;
 	public final fun getValue ()Ljava/lang/String;
 	public fun hashCode ()I
@@ -54,8 +54,8 @@ public final class io/github/kaeferfreund/socketio/engineio/EngineCookie {
 }
 
 public final class io/github/kaeferfreund/socketio/engineio/EngineCookie$Companion {
-	public final fun parse (Ljava/lang/String;Ljava/time/Instant;)Lio/github/kaeferfreund/socketio/engineio/EngineCookie;
-	public static synthetic fun parse$default (Lio/github/kaeferfreund/socketio/engineio/EngineCookie$Companion;Ljava/lang/String;Ljava/time/Instant;ILjava/lang/Object;)Lio/github/kaeferfreund/socketio/engineio/EngineCookie;
+	public final fun parse (Ljava/lang/String;J)Lio/github/kaeferfreund/socketio/engineio/EngineCookie;
+	public static synthetic fun parse$default (Lio/github/kaeferfreund/socketio/engineio/EngineCookie$Companion;Ljava/lang/String;JILjava/lang/Object;)Lio/github/kaeferfreund/socketio/engineio/EngineCookie;
 }
 
 public final class io/github/kaeferfreund/socketio/engineio/EngineCookieJar {

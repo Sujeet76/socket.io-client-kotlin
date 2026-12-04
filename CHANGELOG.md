@@ -4,6 +4,48 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow
 [semantic versioning](https://semver.org/).
 
+## Unreleased
+
+### Android 7.0 (API 24) support
+
+`minSdk` goes from 26 to 24. The library no longer uses `java.time` or
+`java.util.Base64`, which Android adds in API 26. On an API 24 or 25 device the
+old code failed with `NoClassDefFoundError` for every map payload (a
+`java.time.Instant` check ran before the `Map` branch of `SocketIOValue.of`),
+for dates, for binary over polling and in the `withCredentials` cookie jar.
+
+- `SocketIOValue.of` formats `Date` itself and still accepts
+  `java.time.Instant` where the platform has it, recognised by class name, and
+  the `j$.time.Instant` of apps built with core library desugaring. An
+  `Instant` is read from its `toString()`, which R8 keeps; a getter looked up
+  by name could be shrunk away. Instants past year 999,999,999 (`Instant.MAX`),
+  which made `emit` throw `DateTimeException`, are now written.
+- Binary over polling uses the library's own Base64 encoder, byte for byte
+  the same output as `java.util.Base64`.
+- `Expires` cookie dates are parsed by the library's own parser, which gives
+  the same instant as the `java.time` formats it replaces (RFC 1123 with its
+  lenient digit counts, RFC 850 with offsets, region ids and the common zone
+  abbreviations, and the smart resolution of `31 Jun` and `24:00:00`). A full
+  weekday name (`Wednesday, 09-Jun-2021 …`, as RFC 850 writes it) is now read,
+  like `new Date()` in JavaScript; before, such a cookie never expired. Now
+  read as no expiry: signed years, years past 292 million, and zone
+  abbreviations outside the parser's table of about 40 common ones (`IST`,
+  `BST` and other names of several zones, which `java.time` resolved from the
+  JDK's own zone names). Before about 1900 a region's offset is its standard
+  one, where `java.time` used local mean time.
+  The asctime pattern is gone: it had no time zone, so it never parsed.
+- `scripts/check-android-api.py` lists every platform API the compiled
+  classes call that needs a newer Android than `minSdk`.
+- The instrumented tests declare `ACCESS_LOCAL_NETWORK`: from Android 17
+  (API 37) every connection to the host fixture at 10.0.2.2 timed out without it.
+
+### API
+
+- **Breaking:** `EngineCookie.expires: Instant?` is now
+  `EngineCookie.expiresAtMillis: Long?` (milliseconds since the epoch),
+  `EngineCookie.parse(setCookie, now: Instant)` takes `nowMillis: Long`, and
+  the `EngineCookieJar(clock)` clock returns epoch milliseconds.
+
 ## 17.2.0 — 2026-11-21
 
 Polling now follows redirects to other origins, like browsers and the Swift

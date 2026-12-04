@@ -14,7 +14,7 @@ val libs = the<VersionCatalogsExtension>().named("libs")
 android {
     compileSdk = 37
     defaultConfig {
-        minSdk = 26
+        minSdk = 24
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         consumerProguardFiles("consumer-rules.pro")
     }
