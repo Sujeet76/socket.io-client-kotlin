@@ -19,15 +19,16 @@ android {
         consumerProguardFiles("consumer-rules.pro")
     }
     compileOptions {
-        sourceCompatibility = JavaVersion.VERSION_17
-        targetCompatibility = JavaVersion.VERSION_17
+        // Java 11, as the JVM modules: an app that targets Java 11 can inline the public inline functions.
+        sourceCompatibility = JavaVersion.VERSION_11
+        targetCompatibility = JavaVersion.VERSION_11
     }
     testOptions {
         unitTests.isIncludeAndroidResources = true
         unitTests.isReturnDefaultValues = false
         unitTests.all { test ->
             test.useJUnitPlatform()
-            // Robolectric sandboxes for SDK 35+ need Java 21; the library still targets Java 17.
+            // Robolectric sandboxes for SDK 35+ need Java 21; the library still targets Java 11.
             test.javaLauncher.set(javaToolchains.launcherFor { languageVersion.set(JavaLanguageVersion.of(21)) })
             // Robolectric's SDK 36+ sandboxes set FileDescriptor internals through SharedSecrets.
             test.jvmArgs("--add-exports=java.base/jdk.internal.access=ALL-UNNAMED", "--add-opens=java.base/java.io=ALL-UNNAMED")
@@ -61,7 +62,7 @@ kotlin {
     explicitApi()
     compilerOptions {
         allWarningsAsErrors.set(true)
-        jvmTarget.set(JvmTarget.JVM_17)
+        jvmTarget.set(JvmTarget.JVM_11)
         optIn.add("io.github.kaeferfreund.socketio.engineio.InternalSocketIOApi")
     }
 }

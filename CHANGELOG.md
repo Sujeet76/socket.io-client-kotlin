@@ -34,6 +34,10 @@ for dates, for binary over polling and in the `withCredentials` cookie jar.
   JDK's own zone names). Before about 1900 a region's offset is its standard
   one, where `java.time` used local mean time.
   The asctime pattern is gone: it had no time zone, so it never parsed.
+- Bytecode targets Java 11 (was 17), compiled against the JDK 11 API: an
+  Android app that targets Java 11 could not inline the public `inline`
+  functions (`on<T>`, `once<T>`, the serialization helpers). The supported
+  JVM for running the library is unchanged.
 - `scripts/check-android-api.py` lists every platform API the compiled
   classes call that needs a newer Android than `minSdk`.
 - The instrumented tests declare `ACCESS_LOCAL_NETWORK`: from Android 17
